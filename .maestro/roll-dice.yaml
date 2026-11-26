@@ -1,0 +1,20 @@
+# Launch on a fresh install and roll: the core flow of the app.
+appId: ${APP_ID}
+env:
+  APP_ID: com.issieshapiro.IssieDice
+---
+- launchApp:
+    clearState: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: dice-initial
+# tap the table to roll
+- tapOn:
+    point: "50%,60%"
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: dice-rolled
+# a second roll right away is ignored until the recovery time passes, and must not crash
+- tapOn:
+    point: "50%,60%"
+- assertNotVisible: "Settings"
