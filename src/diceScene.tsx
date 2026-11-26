@@ -109,6 +109,10 @@ const ShadowPoints = boxCorners(0.85, 0.85, 0.85);
 // the camera looks down from the bottom of the screen (-z): the top of the screen is +z
 const ShadowDir = shadowDirection([0, 0, 1]);
 const canonicalYaw = [Math.PI / 2, Math.PI, 0, 0, -Math.PI / 2, Math.PI]
+// the longest a roll keeps the physics loop and the render callback running (see rollDice)
+const MaxRollDurationMs = 10000;
+// times a die that fell asleep on an edge is nudged to fall on a face, before it is left as is
+const MaxEdgeNudges = 3;
 
 
 export const DiceScene = forwardRef(({ profile, windowSize, freeze, setInRecovery }: DiceSceneProps, ref: any) => {
@@ -226,6 +230,13 @@ export const DiceScene = forwardRef(({ profile, windowSize, freeze, setInRecover
     ];
 
     const freezeAfterRenderTimerRef = useRef<NodeJS.Timeout | undefined>(undefined);
+    const maxRollTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const edgeNudgesRef = useRef<number[]>([0, 0, 0, 0]);
+    useEffect(() => () => {
+        clearTimeout(freezeAfterRenderTimerRef.current);
+        clearTimeout(maxRollTimerRef.current);
+        clearTimeout(inRecoveryRef.current);
+    }, []);
 
     useImperativeHandle(ref, (): DiceSceneMethods => ({
         rollDice: () => {
@@ -255,6 +266,17 @@ export const DiceScene = forwardRef(({ profile, windowSize, freeze, setInRecover
 
             setSceneActive(count);
             sceneActiveRef.current = count;
+            edgeNudgesRef.current = [0, 0, 0, 0];
+
+            // Safety net: a die that never reports a settled face (stuck leaning on a wall or another die, or
+            // jittering without falling asleep) would otherwise keep the physics loop and the render callback
+            // running forever while the app sits idle.
+            if (maxRollTimerRef.current) clearTimeout(maxRollTimerRef.current);
+            maxRollTimerRef.current = setTimeout(() => {
+                maxRollTimerRef.current = undefined;
+                sceneActiveRef.current = 0;
+                setSceneActive(0);
+            }, MaxRollDurationMs);
 
             setFaceUp(FaceUpInit);
         },
@@ -371,9 +393,21 @@ export const DiceScene = forwardRef(({ profile, windowSize, freeze, setInRecover
                                 return prev - 1
                             }), 400);
                             body.allowSleep = true;
+                        } else if (edgeNudgesRef.current[i] < MaxEdgeNudges) {
+                            // Asleep on an edge (e.g. leaning on a wall or another die). It used to set
+                            // allowSleep = false here, but a body that is already asleep stays asleep, so this
+                            // "sleep" never came again and the scene stayed active (rendering) forever.
+                            // Wake it with a small nudge so it falls on a face and fires "sleep" again.
+                            edgeNudgesRef.current[i]++;
+                            body.allowSleep = true;
+                            body.wakeUp();
+                            body.applyImpulse(new CANNON.Vec3(0, 2, 0), new CANNON.Vec3(0.3, 0, 0.3));
                         } else {
-                            console.log("face not settles, don't sleep")
-                            body.allowSleep = false;
+                            // give up - leave it on the edge, and let the scene stop
+                            setTimeout(() => setSceneActive(prev => {
+                                sceneActiveRef.current = prev - 1;
+                                return prev - 1
+                            }), 400);
                         }
                     } else {
                         // colors and dots
@@ -394,7 +428,6 @@ export const DiceScene = forwardRef(({ profile, windowSize, freeze, setInRecover
                     if (impactVelocity >= 2 && (lastTime < 0 || performance.now() - lastTime > 100)) {
                         lastTime = performance.now();
                         const volume = Math.min(1, Math.abs(impactVelocity) / 10);
-                        console.log("collide", impactVelocity)
                         playBundledAudio(CollisionSounds[Math.floor(Math.random() * CollisionSounds.length)], volume)
                     }
                 })
@@ -454,8 +487,11 @@ export const DiceScene = forwardRef(({ profile, windowSize, freeze, setInRecover
         });
 
 
+    // Step the physics only while something moves (as SpinnerScene does). It used to run every frame for the
+    // app's lifetime, also while idle, writing 8 shared values per frame from the JS thread.
+    const isSceneActive = sceneActive > 0;
     useEffect(() => {
-        if (freeze) return;
+        if (freeze || !isSceneActive) return;
         let lastTime = performance.now();
         let frameId: number;
 
@@ -484,14 +520,13 @@ export const DiceScene = forwardRef(({ profile, windowSize, freeze, setInRecover
         }
         frameId = requestAnimationFrame(animate);
         return () => cancelAnimationFrame(frameId);
-    }, [worldRef.current, freeze]);
+    }, [worldRef.current, freeze, isSceneActive]);
 
 
 
     const renderCallback: RenderCallback = useCallback(() => {
         "worklet"
         const scale = getDiceScale();
-        console.log("render callback", diceSize, diceActive[0].value, diceActive[1].value, diceActive[2].value, diceActive[3].value)
         const hideTransform = transformManager.createIdentityMatrix().translate([-1000, 0, 0]);
         // Rendered at scale * (pos + [0, scale, 0] + R * v) - in the same units (before the scale), the floor
         // (y = -1 of the physics, where a die's center is at y = 0) is at y = scale - 1
@@ -538,7 +573,7 @@ export const DiceScene = forwardRef(({ profile, windowSize, freeze, setInRecover
                     }
                 }
 
-            } else console.log("entity null", i)
+            }
         }
     }, [dicePosition, diceRotation, generalEntity, transformManager, diceSize, floorEntity, shadowEntities])
 
