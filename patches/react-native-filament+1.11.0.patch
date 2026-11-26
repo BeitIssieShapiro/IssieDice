@@ -156,6 +156,59 @@ index 67eceee..7e7f396 100644
        // Cleanup in worklets context, as cleanup functions might also use the worklet context
        // and we want to queue our cleanup after all other worklets have run
        setTimeout(() => {
+diff --git a/node_modules/react-native-filament/src/react/EntitySelector.tsx b/node_modules/react-native-filament/src/react/EntitySelector.tsx
+index edcc46d..0e70475 100644
+--- a/node_modules/react-native-filament/src/react/EntitySelector.tsx
++++ b/node_modules/react-native-filament/src/react/EntitySelector.tsx
+@@ -118,7 +118,11 @@ function TextureModifier({ entity, textureSource, materialName, textureFlags = '
+   useWorkletEffect(() => {
+     'worklet'
+ 
+-    renderableManager.changeMaterialTextureMap(entity, materialName, textureSource, textureFlags)
++    try {
++      renderableManager.changeMaterialTextureMap(entity, materialName, textureSource, textureFlags)
++    } catch (e) {
++      // entity may have been destroyed before this worklet ran
++    }
+   })
+ 
+   return null
+diff --git a/node_modules/react-native-filament/src/react/FilamentView.tsx b/node_modules/react-native-filament/src/react/FilamentView.tsx
+index 69e85f3..07b3e62 100644
+--- a/node_modules/react-native-filament/src/react/FilamentView.tsx
++++ b/node_modules/react-native-filament/src/react/FilamentView.tsx
+@@ -21,7 +21,7 @@ export interface FilamentProps extends PublicNativeProps {
+    *
+    * @note Don't call any methods on `engine` here - this will lead to deadlocks!
+    */
+-  renderCallback: RenderCallback
++  renderCallback?: RenderCallback
+ }
+ 
+ type RefType = InstanceType<FilamentViewNativeType>
+@@ -73,13 +73,21 @@ export class FilamentView extends React.PureComponent<FilamentProps> {
+   }
+ 
+   private latestToken = 0
+-  private updateRenderCallback = async (callback: RenderCallback, swapChain: SwapChain) => {
++  private updateRenderCallback = async (callback: RenderCallback | undefined, swapChain: SwapChain) => {
+     const currentToken = ++this.latestToken
+     const { renderer, view, workletContext, choreographer } = this.getContext()
+ 
+     // When requesting to update the render callback we have to assume that the previous one is not valid anymore
+     // ie. its pointing to already released resources from useDisposableResource:
+     this.renderCallbackListener?.remove()
++    this.renderCallbackListener = undefined
++
++    // If no callback, stop the choreographer to avoid keeping the native thread alive
++    // (prevents GC suspension timeout on Android when the scene is idle)
++    if (callback == null) {
++      choreographer.stop()
++      return
++    }
+ 
+     // Adding a new render callback listener is an async operation
+     Logger.debug('Setting render callback')
 diff --git a/node_modules/react-native-filament/src/utilities/withCleanupScope.ts b/node_modules/react-native-filament/src/utilities/withCleanupScope.ts
 index 20ec04e..632a560 100644
 --- a/node_modules/react-native-filament/src/utilities/withCleanupScope.ts
