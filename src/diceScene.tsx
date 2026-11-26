@@ -1,5 +1,5 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { GestureResponderEvent, LogBox, Text, View } from "react-native";
+import { AppState, GestureResponderEvent, LogBox, Text, View } from "react-native";
 import {
     FilamentView,
     DefaultLight,
@@ -133,6 +133,24 @@ export const DiceScene = forwardRef(({ profile, windowSize, freeze, setInRecover
 
     const sceneActiveRef = useRef<number>(sceneActive);
 
+    // Ref to the Filament canvas so we can pause/resume the choreographer explicitly.
+    const filamentViewRef = useRef<React.ElementRef<typeof FilamentView> | null>(null);
+
+    // Pause Filament rendering when the app goes to the background or the screen locks,
+    // so the Android choreographer thread can stop and avoid the GC-suspension timeout.
+    useEffect(() => {
+        const sub = AppState.addEventListener('change', (nextState) => {
+            if (nextState === 'background' || nextState === 'inactive') {
+                filamentViewRef.current?.pause();
+            } else if (nextState === 'active') {
+                // Only resume if the scene actually has work to do.
+                if (sceneActiveRef.current > 0 && !freeze) {
+                    filamentViewRef.current?.resume();
+                }
+            }
+        });
+        return () => sub.remove();
+    }, [freeze]);
 
     const getDiceScale = useCallback(() => {
         "worklet"
@@ -622,6 +640,7 @@ export const DiceScene = forwardRef(({ profile, windowSize, freeze, setInRecover
             <Text style={{ position: "absolute", top: 100, left: 100, zIndex: 1000 }}>{log}</Text>
 
             <FilamentView
+                ref={filamentViewRef}
                 style={{
                     flex: 1,
                     backgroundColor: profile.tableColor
