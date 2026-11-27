@@ -1,0 +1,20 @@
+# The settings button is parent-locked: it needs a press-and-hold (3s countdown).
+appId: ${APP_ID}
+env:
+  APP_ID: com.issieshapiro.IssieDice
+---
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 10000
+# a short tap must NOT open settings
+- tapOn:
+    point: "94%,6%"
+- assertNotVisible: "Dice"
+# hold until the countdown completes
+- longPressOn:
+    point: "94%,6%"
+- extendedWaitUntil:
+    visible: "Dice"
+    timeout: 6000
+- assertVisible: "Spinner"
+- takeScreenshot: dice-settings
