@@ -1,7 +1,6 @@
 # Launch on a fresh install and roll: the core flow of the app.
-appId: ${APP_ID}
-env:
-  APP_ID: com.issieshapiro.IssieDice
+# iOS by default; Android: maestro test -e APP_ID=com.issiedice ...
+appId: ${APP_ID || "com.issieshapiro.IssieDice"}
 ---
 - launchApp:
     clearState: true

@@ -1,20 +1,22 @@
 # The settings button is parent-locked: it needs a press-and-hold (3s countdown).
-appId: ${APP_ID}
-env:
-  APP_ID: com.issieshapiro.IssieDice
+# iOS by default; Android: maestro test -e APP_ID=com.issiedice ...
+appId: ${APP_ID || "com.issieshapiro.IssieDice"}
 ---
 - launchApp
 - waitForAnimationToEnd:
     timeout: 10000
 # a short tap must NOT open settings
 - tapOn:
-    point: "94%,6%"
+    point: "96%,5%"
 - assertNotVisible: "Dice"
-# hold until the countdown completes
-- longPressOn:
-    point: "94%,6%"
+# hold until the countdown completes (longPressOn holds only ~3s, the countdown's length: a 5s
+# "swipe" that does not move is the hold)
+- swipe:
+    start: "96%,5%"
+    end: "96%,5%"
+    duration: 5000
 - extendedWaitUntil:
     visible: "Dice"
     timeout: 6000
-- assertVisible: "Spinner"
+- assertVisible: "Spinner.*"
 - takeScreenshot: dice-settings

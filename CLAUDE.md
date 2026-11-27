@@ -21,7 +21,8 @@ maestro test .maestro/                       # all flows
 
 - **Framework:** [Maestro](https://maestro.mobile.dev/) — flows are YAML files that drive the app via its accessibility tree. No build step required; Maestro connects to the running app via its bundle ID (`com.issieshapiro.IssieDice`).
 
-- **`open-settings.yaml` known issue:** The settings panel is revealed by a long-press on the corner button (in `__DEV__` mode, `countdown` hits 0 on `PressIn`). Maestro's `longPressOn` command may not correctly trigger React Native's `onPressIn` / `onLongPress` chain on all versions. If the panel doesn't appear, verify Maestro version and try adjusting the duration in the YAML.
+- **`open-settings.yaml`:** the settings button is parent-locked (hold 3 s; in `__DEV__` builds the countdown is skipped, so run the flows against a Release build). Maestro's `longPressOn` holds only ~3 s, as long as the countdown, so the flow holds with a 5 s `swipe` that does not move, at `96%,5%` (the gear on both iPad and the Android tablet).
+- **Android:** `maestro --device <emulator> test -e APP_ID=com.issiedice .maestro/` (needs `JAVA_HOME=/opt/homebrew/opt/openjdk@21`). The flows read `appId: ${APP_ID || "..."}`: an `env:` default would override `-e`.
 
 - **No Detox config:** IssieDice uses Maestro only; there is no `.detoxrc.js`.
 
