@@ -258,12 +258,18 @@ export function getProfilePath(name: string): string {
 export async function listProfiles(): Promise<List[]> {
     return RNFS.readDir(ensureAndroidCompatible(`${RNFS.DocumentDirectoryPath}/${Folders.Profiles}`)).then(async (files) => {
         const list: List[] = [];
+        const currentName = Settings.getString(SettingsKeys.CurrentProfileName, "");
         for (const file of files) {
             if (file.name.endsWith(".json")) {
                 const name = file.name.substring(0, file.name.length - 5);
+                // the current profile's live state is in the settings (its file is saved when switching)
+                const spinner = name == currentName ?
+                    Settings.getBoolean(SettingsKeys.Spinner, false) :
+                    (await loadJSON<Profile>(profileFilePath(name), EmptyProfile)).spinner ?? false;
                 list.push({
                     key: name,
                     name: name == DefaultProfileName ? translate(DefaultProfileName) : name,
+                    spinner,
                 })
             }
         }

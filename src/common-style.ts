@@ -49,9 +49,10 @@ export const gStyles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        height: 110,
+        minHeight: 75,
         fontSize: 20,
-        padding: 15,
+        paddingHorizontal: 15,
+        paddingVertical: 10,
     },
     screenSubTitleCaption: {
         fontSize: 20,

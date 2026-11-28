@@ -1,11 +1,11 @@
-import { Fragment, useEffect, useState } from "react";
+import { ComponentRef, Fragment, useEffect, useRef, useState } from "react";
 import { ListElements } from "./profile";
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, ViewStyle } from "react-native";
+import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View, ViewStyle } from "react-native";
 import { DefaultProfileName, isRTL, translate } from "./lang";
 import { FadeInView, IconButton, MyIcon } from "./components";
 import { DicePreview } from "./edit-dice";
 import { RadioButton } from "./radio-button";
-import { List, Templates } from "./models";
+import { List, Templates, templatesList } from "./models";
 import { Folders } from "./disk";
 import { colors, gStyles, menuActionIcon } from "./common-style";
 import { IsoCubePreview } from "./iso-cube-preview";
@@ -32,9 +32,54 @@ interface ProfilePickerProps {
     folder: Folders
     onDelete?: (name: string, afterDelete: () => void) => void;
     onEdit?: (name: string, afterSave: () => void) => void;
-    onCreate?: () => void;
+    onCreate?: (spinner: boolean) => void;
     onExport?: (name: string) => void;
     isNarrow?: boolean;
+}
+
+const NumbersImage = templatesList.find(t => t.key == Templates.Numbers)!.image;
+const HanukkahImage = templatesList.find(t => t.key == Templates.Hanukkah)!.image;
+
+/** a profile's type: a die or a spinner */
+export function ProfileTypeIcon({ spinner, size }: { spinner: boolean, size: number }) {
+    if (spinner) return <SpinnerPreview size={size} facesInfo={HanukkahImage} />;
+    return Platform.OS === 'android' ? <IsoCubePreview size={size} facesInfo={NumbersImage} /> : <DicePreview size={size} facesInfo={NumbersImage} />;
+}
+
+/** "+ New" with a dropdown: a dice profile or a spinner profile (the type is chosen once, when creating) */
+export function NewProfileMenu({ onCreate }: { onCreate: (spinner: boolean) => void }) {
+    const anchor = useRef<ComponentRef<typeof View>>(null);
+    const [menuPos, setMenuPos] = useState<{ x: number, y: number, w: number } | undefined>();
+    const { width: windowWidth } = useWindowDimensions();
+    const rtl = isRTL();
+
+    const open = () => anchor.current?.measureInWindow((x, y, w, h) => setMenuPos({ x, y: y + h + 4, w }));
+    const choose = (spinner: boolean) => {
+        setMenuPos(undefined);
+        onCreate(spinner);
+    };
+
+    return <View ref={anchor} collapsable={false} testID="new-profile-btn">
+        <IconButton icon={{ name: "plus", color: colors.titleBlue, size: 25 }} text={translate("NewProfile")} onPress={open} />
+        <Modal visible={!!menuPos} transparent animationType="fade" onRequestClose={() => setMenuPos(undefined)}
+            supportedOrientations={["portrait", "portrait-upside-down", "landscape", "landscape-left", "landscape-right"]}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuPos(undefined)}>
+                {menuPos && <View style={[styles.menu, { top: menuPos.y, direction: rtl ? "rtl" : "ltr" },
+                    // aligned with the button's end edge (the button sits at the end side)
+                    rtl ? { left: menuPos.x } : { right: windowWidth - menuPos.x - menuPos.w }]}>
+                    {[false, true].map((spinner, i) => (
+                        <TouchableOpacity key={String(spinner)} style={[styles.menuItem, i > 0 && styles.menuItemSeparator]}
+                            onPress={() => choose(spinner)}
+                            testID={spinner ? "create-spinner-profile" : "create-dice-profile"}>
+                            <ProfileTypeIcon spinner={spinner} size={40} />
+                            <Text allowFontScaling={false} style={styles.menuItemText}>
+                                {translate(spinner ? "NewSpinnerProfile" : "NewDiceProfile")}</Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>}
+            </Pressable>
+        </Modal>
+    </View>
 }
 
 export function ProfilePicker({ open, height, onClose, onSelect, exclude, folder, onDelete, onEdit, onCreate,
@@ -52,18 +97,16 @@ export function ProfilePicker({ open, height, onClose, onSelect, exclude, folder
         }
     }, [open, exclude, revision]);
 
-    const create = onCreate && <IconButton icon={{ name: "plus", color: colors.titleBlue }} onPress={() => onCreate()} text={translate("Create")} />
     return <FadeInView height={open ? height : 0} style={[gStyles.pickerView]} onClose={onClose}>
         <View style={[gStyles.pickerTitleHost, { direction: isRTL() ? "rtl" : "ltr" }]}>
             <Text allowFontScaling={false} style={gStyles.pickerTitleText} >{
                 translate("SelectProfileTitle")
             }</Text>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-                {!isNarrow && create}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                {onCreate && <NewProfileMenu onCreate={onCreate} />}
                 <MyIcon info={{name:"close", size:45}} onPress={onClose} />
             </View>
         </View>
-        {isNarrow && <View style={{}} >{create}</View>}
 
         <View style={gStyles.horizontalSeperator} />
 
@@ -75,7 +118,8 @@ export function ProfilePicker({ open, height, onClose, onSelect, exclude, folder
                         <View style={[styles.itemRow, isRTL() ? { flexDirection: "row" } : { flexDirection: "row" }]}>
                             <Pressable style={{ flex: 1, flexDirection: "row" }} onPress={() => onSelect(item.key)}>
                                 <RadioButton selected={currentProfile == item.key} />
-                                <View style={[styles.listItem, isRTL() ? { direction: "rtl" } : {}]} key={item.key} >
+                                <View style={[styles.listItem, { alignItems: "center" }, isRTL() ? { direction: "rtl" } : {}]} key={item.key} >
+                                    <ProfileTypeIcon spinner={!!item.spinner} size={35} />
                                     <Text
                                         allowFontScaling={false}
                                         numberOfLines={1}
@@ -196,9 +240,31 @@ const styles = StyleSheet.create({
         position: "absolute",
         right: 10,
     },
-    createButton: {
+    menu: {
         position: "absolute",
-        right: 60
+        minWidth: 200,
+        backgroundColor: "white",
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: "#DDDDDD",
+        paddingVertical: 4,
+        boxShadow: [{ offsetX: 0, offsetY: 4, color: "rgba(0,0,0,0.2)", blurRadius: 12 }],
+        elevation: 8,
+    },
+    menuItem: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+    },
+    menuItemSeparator: {
+        borderTopWidth: 1,
+        borderTopColor: "#EEEEEE",
+    },
+    menuItemText: {
+        fontSize: 22,
+        color: colors.titleBlue,
+        marginInlineStart: 12,
     },
     itemHost: {
         width: "95%",

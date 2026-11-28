@@ -124,6 +124,7 @@ export interface List {
     readOnly?: boolean;
     spinnerOnly?: boolean;
     diceOnly?: boolean;
+    spinner?: boolean; // a profile: a spinner profile (otherwise dice)
 }
 
 export const templatesList = [

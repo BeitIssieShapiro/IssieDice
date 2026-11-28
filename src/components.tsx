@@ -1,6 +1,6 @@
 import { Animated, Pressable, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 import { isRTL, translate } from "./lang";
-import { useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { colors, gStyles } from "./common-style";
 import { BlurView } from "@react-native-community/blur";
 import { IconProps, MyIcon, IconType } from "./icons";
@@ -159,25 +159,27 @@ export function ScreenTitle({ title, onClose, onAbout, icon }: { title: string, 
     </View>
 }
 
-export function ScreenSubTitle({ titleIcon, elementTitle, elementName, actionName, actionIcon, onAction }:
-    { titleIcon?: IconProps, elementTitle: string, elementName: string, actionName: string, actionIcon: IconProps, onAction: () => void }) {
+export function ScreenSubTitle({ titleIcon, elementTitle, elementName, actionName, actionIcon, onAction, extraAction }:
+    { titleIcon?: IconProps, elementTitle: string, elementName: string, actionName: string, actionIcon: IconProps, onAction: () => void, extraAction?: ReactNode }) {
 
+    // one row: the element's title and name on the start side, the actions on the end side
     return (
         <View style={[gStyles.screenSubTitle, {
-            flexDirection: "column",
+            flexDirection: "row",
+            justifyContent: "space-between",
             direction: isRTL() ? "rtl" : "ltr",
 
         }]} >
 
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1 }}>
                 {titleIcon && <MyIcon info={titleIcon} />}
                 <Text allowFontScaling={false} style={gStyles.screenSubTitleElementTitle}>{elementTitle}:</Text>
-                <Text allowFontScaling={false} style={[gStyles.screenSubTitleElementName, { textAlign: isRTL() ? "right" : "left" },
+                <Text allowFontScaling={false} numberOfLines={1} style={[gStyles.screenSubTitleElementName, { flexShrink: 1, textAlign: isRTL() ? "right" : "left" },
                 elementName.length == 0 && { color: colors.disabled }]}>
                     {elementName.length > 0 ? elementName : translate("ProfileNoName")}
                 </Text>
             </View>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                 {/* {profileBusy && <ActivityIndicator color="#0000ff" size="large" />} */}
                 {/* {profileName.length > 0 ?
                     <IconButton text={translate("Close")} onPress={closeProfile} /> :
@@ -186,6 +188,7 @@ export function ScreenSubTitle({ titleIcon, elementTitle, elementName, actionNam
                     } />
                 } */}
                 <IconButton text={actionName} onPress={() => onAction()} icon={actionIcon} />
+                {extraAction}
 
             </View>
         </View>

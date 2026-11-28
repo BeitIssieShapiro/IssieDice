@@ -18,7 +18,10 @@ const HandleRadius = 0.2;
 // Isometric projection, looking from the corner between the +z (face 0) and +x (face 1) faces
 const Unit = 25;
 const Cos30 = Math.cos(Math.PI / 6);
-const Elevation = 0.3; // lower than true isometric (0.5), so the tip is visible
+const Elevation = 0.25; // lower than true isometric (0.5), so the tip is visible
+// The model's tip (SpinnerTipY) would project onto the front bottom corner from this angle and be hidden,
+// so the preview draws a longer tip
+const PreviewTipY = Math.min(SpinnerTipY, -2.1);
 function project(x: number, y: number, z: number): [number, number] {
     return [(x - z) * Cos30 * Unit, (-y + (x + z) * Elevation) * Unit];
 }
@@ -71,8 +74,8 @@ export function SpinnerPreview({ facesInfo, size, colors }: SpinnerPreviewProps)
             </Defs>
 
             {/* tip */}
-            <Polygon points={points([-1, -1, 1], [1, -1, 1], [0, SpinnerTipY, 0])} fill={bodyColor} />
-            <Polygon points={points([1, -1, 1], [1, -1, -1], [0, SpinnerTipY, 0])} fill={bodyColorDark} />
+            <Polygon points={points([-1, -1, 1], [1, -1, 1], [0, PreviewTipY, 0])} fill={bodyColor} />
+            <Polygon points={points([1, -1, 1], [1, -1, -1], [0, PreviewTipY, 0])} fill={bodyColorDark} />
 
             {/* top */}
             <Polygon points={points([-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1])} fill={bodyColorLight} />

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { deleteDice, deleteProfileFile, getCurrentProfile, isCustomSpinner, isValidFilename, LoadProfileFileIntoSettings, renameProfileFile, saveProfileFile, verifyProfileNameFree } from "./profile";
 import { Settings } from "./setting-storage";
 import { DiceSettings } from "./dice-settings";
-import { DiePicker, ProfilePicker } from "./profile-picker";
+import { NewProfileMenu, DiePicker, ProfilePicker } from "./profile-picker";
 import { EditDice } from "./edit-dice";
 import { MyColorPicker } from "./color-picker";
 import { Alert } from "react-native";
@@ -45,7 +45,8 @@ export function SettingsUI({ windowSize, onChange, onClose }: SettingsProp) {
     const [profileBusy, setProfileBusy] = useState<boolean>(false);
     const [busy, setBusy] = useState<boolean>(false);
     const [openSelectTemplate, setOpenSelectTemplate] = useState<number>(-1);
-    const [showEditProfileName, setShowEditProfileName] = useState<{ name: string, afterSave?: () => void } | undefined>(undefined);
+    // name: "" to create a profile, of the type `spinner`
+    const [showEditProfileName, setShowEditProfileName] = useState<{ name: string, afterSave?: () => void, spinner?: boolean } | undefined>(undefined);
 
     const insets = useSafeAreaInsets();
 
@@ -112,11 +113,6 @@ export function SettingsUI({ windowSize, onChange, onClose }: SettingsProp) {
         setRevision(old => old + 1);
     }
 
-    function handleSetSpinner(spinner: boolean) {
-        Settings.set(SettingsKeys.Spinner, spinner);
-        setRevision(old => old + 1);
-    }
-
     // a die created as a spinner is edited as a spinner (4 faces), any other die with all its 6 faces
     async function editDie(name: string) {
         setEditAsSpinner(await isCustomSpinner(name));
@@ -136,26 +132,32 @@ export function SettingsUI({ windowSize, onChange, onClose }: SettingsProp) {
     }
 
     /* Profile actions */
-    const doProfileSave = async (name: string, previousName: string, isCurrent: boolean, overwrite = false) => {
+    const doProfileSave = async (name: string, previousName: string, isCurrent: boolean, overwrite = false, spinner = false) => {
         console.log("doProfileSave")
         if (!isValidFilename(name)) {
             throw new InvalidFileName(name);
         }
         if (previousName == "") {
-            // new profile
-            if (!overwrite) {
-                return verifyProfileNameFree(name).then(async () => {
-                    const currentProfile = await getCurrentProfile();
-                    await saveProfileFile(name, currentProfile, true);
-                    Settings.set(SettingsKeys.CurrentProfileName, name);
-                });
-            } else {
+            // new profile: a copy of the current one (its colors, times, ...) of the type chosen. The type
+            // is set only here - a profile stays a dice or a spinner profile
+            const switchTo = async () => {
+                const currentProfile = await getCurrentProfile();
+                const currName = Settings.getString(SettingsKeys.CurrentProfileName, "");
+                if (currName.length) {
+                    await saveProfileFile(currName, currentProfile, true); // keep the current one's changes
+                }
+                await saveProfileFile(name, { ...currentProfile, spinner }, true);
                 Settings.set(SettingsKeys.CurrentProfileName, name);
+                Settings.set(SettingsKeys.Spinner, spinner);
+            };
+            if (!overwrite) {
+                await verifyProfileNameFree(name);
             }
+            await switchTo();
             setRevision(prev => prev + 1);
         } else {
             // rename profile
-            return renameProfileFile(previousName, name).then(() => {
+            return renameProfileFile(previousName, name, overwrite).then(() => {
                 if (isCurrent) {
                     Settings.set(SettingsKeys.CurrentProfileName, name);
                     setRevision(prev => prev + 1);
@@ -190,14 +192,14 @@ export function SettingsUI({ windowSize, onChange, onClose }: SettingsProp) {
     }
 
 
-    const handleProfileEditName = (newName: string, prevName: string, afterSave?: () => void) => {
+    const handleProfileEditName = (newName: string, prevName: string, afterSave?: () => void, spinner = false) => {
         const currName = Settings.getString(SettingsKeys.CurrentProfileName, "");
         const isCurrent = currName == prevName;
         const isRename = prevName.length > 0;
 
         console.log("save pressed", newName)
         if (newName) {
-            doProfileSave(newName, prevName, isCurrent)
+            doProfileSave(newName, prevName, isCurrent, false, spinner)
                 .then(() => {
                     afterSave?.();
                     Toast.show({
@@ -212,7 +214,7 @@ export function SettingsUI({ windowSize, onChange, onClose }: SettingsProp) {
                             [
                                 {
                                     text: translate("Overwrite"), onPress: () => {
-                                        doProfileSave(newName, newName, isCurrent, true).then(() => {
+                                        doProfileSave(newName, prevName, isCurrent, true, spinner).then(() => {
                                             afterSave?.();
                                             Toast.show({
                                                 autoHide: true,
@@ -234,6 +236,9 @@ export function SettingsUI({ windowSize, onChange, onClose }: SettingsProp) {
                 });
         }
     }
+
+    const createProfile = (spinner: boolean) =>
+        setShowEditProfileName({ name: "", spinner, afterSave: () => setRevision(prev => prev + 1) });
 
     const isScreenNarrow = windowSize.width < 500;
     const isMobile = isScreenNarrow || windowSize.height < 500;
@@ -360,8 +365,8 @@ export function SettingsUI({ windowSize, onChange, onClose }: SettingsProp) {
 
             }}
             editButton={{ name: translate("Rename") }}
-            onCreate={() => {
-                setShowEditProfileName({ name: "", afterSave: () => setRevision(prev => prev + 1) })
+            onCreate={(spinner) => {
+                createProfile(spinner);
                 setOpenLoadProfile(false);
             }}
 
@@ -425,7 +430,8 @@ export function SettingsUI({ windowSize, onChange, onClose }: SettingsProp) {
         />
 
         {showEditProfileName != undefined && <EditText
-            label={showEditProfileName.name.length > 0 ? translate("RenameProfile") : translate("SetProfileName")}
+            label={showEditProfileName.name.length > 0 ? translate("RenameProfile") :
+                translate(showEditProfileName.spinner ? "SetSpinnerProfileName" : "SetDiceProfileName")}
             initialText={showEditProfileName.name}
             textOnly={true}
             onClose={() => setShowEditProfileName(undefined)}
@@ -446,7 +452,7 @@ export function SettingsUI({ windowSize, onChange, onClose }: SettingsProp) {
                     return;
                 }
 
-                handleProfileEditName(newNamedTrimmed, showEditProfileName.name, showEditProfileName.afterSave);
+                handleProfileEditName(newNamedTrimmed, showEditProfileName.name, showEditProfileName.afterSave, showEditProfileName.spinner);
                 setShowEditProfileName(undefined);
             }}
             windowSize={windowSize}
@@ -482,6 +488,8 @@ export function SettingsUI({ windowSize, onChange, onClose }: SettingsProp) {
             actionName={translate("ListProfiles")}
             actionIcon={{ name: "list", type: "Ionicons", color: colors.titleBlue, size: 25 }}
             onAction={() => setOpenLoadProfile(true)}
+            // New profile: right here (not only in the list), so the spinner is easy to discover
+            extraAction={<NewProfileMenu onCreate={createProfile} />}
         />
 
 
@@ -526,19 +534,6 @@ export function SettingsUI({ windowSize, onChange, onClose }: SettingsProp) {
             </View>
 
             {!isMobile && <Text allowFontScaling={false} style={[gStyles.sectionSetHeaderText, isRTL() && { textAlign: "right" }]}>{translate("GeneralSectionTitle")}</Text>}
-
-            {/* Spinner mode - temporary UI, to be finalized */}
-            <Section
-                marginHorizontal={marginHorizontal}
-                iconName="rotate-3d-variant"
-                component={
-                    <Switch
-                        value={profile.spinner}
-                        onValueChange={(enabled) => handleSetSpinner(enabled)}
-                        color={colors.switchColor}
-                    />}
-                title={translate("SpinnerMode")}
-            />
 
             {/* Recovery time */}
             <Section

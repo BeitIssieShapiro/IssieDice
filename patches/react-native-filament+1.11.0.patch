@@ -1,28 +1,40 @@
 diff --git a/node_modules/react-native-filament/cpp/core/RNFRenderableManagerImpl.cpp b/node_modules/react-native-filament/cpp/core/RNFRenderableManagerImpl.cpp
-index b86b4a3..d74abad 100644
+index b86b4a3..e99062a 100644
 --- a/node_modules/react-native-filament/cpp/core/RNFRenderableManagerImpl.cpp
 +++ b/node_modules/react-native-filament/cpp/core/RNFRenderableManagerImpl.cpp
-@@ -138,20 +138,33 @@ void RenderableManagerImpl::changeMaterialTextureMap(std::shared_ptr<EntityWrapp
+@@ -138,20 +138,46 @@ void RenderableManagerImpl::changeMaterialTextureMap(std::shared_ptr<EntityWrapp
    MaterialInstance* materialInstance = renderableManager.getMaterialInstanceAt(instance, primitiveIndex);
  
    // The texture might not be loaded yet, but we can already set it on the material instance
 -  auto engine = _engine;
--  auto dispatcher = _rendererDispatcher;
 +  std::weak_ptr<Engine> weakEngine = _engine;
-   std::shared_ptr<MaterialInstance> newInstance =
+   auto dispatcher = _rendererDispatcher;
+-  std::shared_ptr<MaterialInstance> newInstance =
 -      std::shared_ptr<MaterialInstance>(MaterialInstance::duplicate(materialInstance), [engine, dispatcher](MaterialInstance* instance) {
 -        dispatcher->runAsync([engine, instance]() {
 -          Logger::log(TAG, "Destroying material instance %p", instance);
 -          engine->destroy(instance);
--        });
-+      std::shared_ptr<MaterialInstance>(MaterialInstance::duplicate(materialInstance), [weakEngine](MaterialInstance* mi) {
-+        auto engine = weakEngine.lock();
-+        if (engine) {
++  std::shared_ptr<MaterialInstance> newInstance = std::shared_ptr<MaterialInstance>(
++      MaterialInstance::duplicate(materialInstance), [weakEngine, dispatcher, entityInstance, primitiveIndex](MaterialInstance* mi) {
++        // Filament is single threaded: destroy on the render thread (like the engine's other deleters).
++        // This deleter can run on the Hermes GC thread, e.g. when the JS runtime is torn down on a reload.
++        dispatcher->runAsync([weakEngine, entityInstance, primitiveIndex, mi]() {
++          auto engine = weakEngine.lock();
++          if (!engine) {
++            // the engine's destruction frees the remaining material instances
++            Logger::log(TAG, "Skipping destroy of material instance %p (engine already gone)", mi);
++            return;
++          }
++          RenderableManager& rm = engine->getRenderableManager();
++          RenderableManager::Instance ri = rm.getInstance(entityInstance);
++          if (ri.isValid() && primitiveIndex < rm.getPrimitiveCount(ri) && rm.getMaterialInstanceAt(ri, primitiveIndex) == mi) {
++            // still used by the renderable (teardown order is not guaranteed): destroying it would abort
++            Logger::log(TAG, "Skipping destroy of material instance %p (still in use)", mi);
++            return;
++          }
 +          Logger::log(TAG, "Destroying material instance %p", mi);
 +          engine->destroy(mi);
-+        } else {
-+          Logger::log(TAG, "Skipping destroy of material instance %p (engine already gone)", mi);
-+        }
+         });
        });
  
    auto sampler = TextureSampler(TextureSampler::MinFilter::LINEAR, TextureSampler::MagFilter::LINEAR, TextureSampler::WrapMode::REPEAT);

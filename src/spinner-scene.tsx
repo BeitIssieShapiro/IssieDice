@@ -295,9 +295,14 @@ export const SpinnerScene = forwardRef(({ profile, windowSize, freeze, setInReco
     useEffect(() => {
         if (freeze || !currProfile.spinnerMusic) stopMusic(0);
     }, [freeze, currProfile.spinnerMusic]);
-    useEffect(() => () => {
-        stopMusic(0);
-        if (inRecoveryRef.current) clearTimeout(inRecoveryRef.current);
+    useEffect(() => {
+        // taken now: imports are inlined requires, and on a JS reload this cleanup runs while the
+        // module registry is torn down, where `stopMusic` would resolve to undefined
+        const stop = stopMusic;
+        return () => {
+            try { stop(0); } catch (_) {}
+            if (inRecoveryRef.current) clearTimeout(inRecoveryRef.current);
+        };
     }, []);
 
     useEffect(() => {
