@@ -18,5 +18,6 @@ appId: ${APP_ID || "com.issieshapiro.IssieDice"}
 - extendedWaitUntil:
     visible: "Dice"
     timeout: 6000
-- assertVisible: "Spinner.*"
+# (the spinner switch was replaced by the New menu: dice or spinner profile)
+- assertVisible: "Recovery Time"
 - takeScreenshot: dice-settings
