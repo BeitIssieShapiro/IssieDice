@@ -9,7 +9,9 @@
     "start": "react-native start",
     "test": "jest",
     "postinstall": "npx patch-package",
-    "deploy:android": "PROJECT_ROOT=$(pwd) ../issie-shared/android/deploy.sh issiedice com.issiedice"
+    "deploy:android": "PROJECT_ROOT=$(pwd) ../issie-shared/android/deploy.sh issiedice com.issiedice",
+    "deploy:ios": "bash scripts/deploy-ios.sh",
+    "deploy:ios:check": "bash scripts/deploy-ios.sh check"
   },
   "dependencies": {
     "@dr.pogodin/react-native-fs": "^2.39.2",
