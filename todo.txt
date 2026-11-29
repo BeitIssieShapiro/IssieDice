@@ -15,6 +15,7 @@ V- dice sound not working
 
 
 todo:
+- package manifest (issie-shared, see PACKAGE_MANIFEST.md): stamp exports, checkPackage on import - today an IssieSays profile imports as a broken dice profile (both use type "profile"); needs .npmrc + GITHUB_TOKEN and issie-shared peers (firebase) made optional
 V- click on dice do not roll it, but play audio if exists
 V- background accuracy - even instead of a wheel
 V- new setting for all dice - silent or not
