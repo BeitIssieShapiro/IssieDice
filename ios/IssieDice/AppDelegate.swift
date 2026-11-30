@@ -58,7 +58,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
   func openURL(_ url: URL) {
     guard let tempURL = securelyCopyToTemp(url: url) else { return }
-    _ = RCTLinkingManager.application(UIApplication.shared, open: tempURL, options: [:])
+    // RCTLinkingManager.application(_:open:options:) does nothing in a scene-delegate app, and
+    // RCTLinkingManager.scene(_:openURLContexts:) can only forward the original URL, not the temp copy.
+    // Post the notification RCTLinkingManager listens for (its postNotificationWithURL: is private).
+    NotificationCenter.default.post(
+      name: NSNotification.Name("RCTOpenURLNotification"),
+      object: nil,
+      userInfo: ["url": tempURL.absoluteString]
+    )
   }
 
   func securelyCopyToTemp(url: URL) -> URL? {
